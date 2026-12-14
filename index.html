@@ -1,0 +1,65 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>SHADOW NINJA LEGENDS</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#050914;color:#eaf2ff;font-family:system-ui,Arial;overflow:hidden;touch-action:none}canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;font-weight:800;text-shadow:0 2px 6px #000}
+.box{padding:8px 11px;border-radius:12px;background:#09152bd9;border:1px solid #7997c766;font-size:13px}#bar{width:125px;height:8px;background:#4c2034;border-radius:8px;margin-top:5px;overflow:hidden}#hp{height:100%;width:100%;background:linear-gradient(90deg,#d83d62,#ff927a)}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse,#26102dcc,#030711f5);padding:18px;text-align:center}
+.card{width:min(540px,100%);background:#0a1325ee;border:1px solid #c27b5aaa;border-radius:22px;padding:25px;box-shadow:0 20px 80px #0009}
+h1{margin:0;font-size:clamp(32px,9vw,58px);letter-spacing:.13em;text-shadow:0 0 25px #7caeff55}.subtitle{letter-spacing:.3em;color:#8fb5e9;font-size:11px;margin:5px 0 18px}
+button{background:linear-gradient(135deg,#284b7b,#142541);border:1px solid #91b8ef;color:#fff;padding:12px 18px;border-radius:12px;font-weight:800;margin:5px;font-size:14px}
+small{color:#aabbd7;line-height:1.55}
+#controls{position:fixed;bottom:14px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+.group{display:flex;gap:8px;pointer-events:auto}.btn{width:55px;height:55px;border-radius:50%;background:#0c1b32dd;border:1px solid #9ab9e899;color:#fff;display:grid;place-items:center;font-size:17px;font-weight:900;user-select:none}.action{width:61px;height:61px;font-size:12px}
+#tip{position:fixed;bottom:86px;left:0;right:0;text-align:center;font-size:11px;color:#b5c9e9;pointer-events:none}
+</style></head><body><canvas id="c"></canvas>
+<div id="hud" style="display:none"><div class="box">KAIZEN · <span id="chapter">SHADOW FOREST</span><div id="bar"><div id="hp"></div></div><small id="health">100 HP</small></div><div class="box">LEVEL <span id="level">1</span>/10<br>✦ <span id="coins">0</span> &nbsp; ☠ <span id="kills">0</span></div></div>
+<div id="tip" style="display:none">Move • Jump • Slash • Dash • Defeat the rival ninjas to unlock the gate</div>
+<div id="controls" style="display:none"><div class="group"><div class="btn" data-k="left">◀</div><div class="btn" data-k="right">▶</div></div><div class="group"><div class="btn action" data-k="dash">DASH</div><div class="btn action" data-k="attack">⚔ SLASH</div><div class="btn action" data-k="jump">JUMP</div></div></div>
+<div id="overlay"><div class="card"><h1>SHADOW NINJA LEGENDS</h1><div class="subtitle">FIGHT • SURVIVE • BECOME A LEGEND</div><p id="desc">A shadow realm. Rival ninja clans. One ancient seal.</p><button id="play">▶ ENTER THE SHADOWS</button><button id="reset">RESET SAVE</button><p><small>Includes ninja rivals, patrol/chase AI, sword combat, dash, jumping, coins, checkpoints, 10-stage progression and saved progress.<br>Landscape mode recommended.</small></p></div></div>
+<script>
+(()=>{'use strict';const cv=document.querySelector('#c'),ctx=cv.getContext('2d');let dpr=1,W=innerWidth,H=innerHeight;function size(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',size);size();
+const $=id=>document.getElementById(id),overlay=$('overlay'),hud=$('hud'),controls=$('controls'),tip=$('tip');
+let save;try{save=JSON.parse(localStorage.getItem('shadow_ninja_legends_save')||'{}')}catch{save={}}let stage=Math.min(10,Math.max(1,save.stage||1)),wallet=save.coins||0,totalKills=save.kills||0;
+let active=false,keys={},touch={},last=0,camera=0,world=2600,floorY=0;
+const player={x:100,y:0,vx:0,vy:0,w:34,h:58,face:1,ground:true,slash:0,dash:0,inv:0,health:100};
+let foes=[],loot=[],gate=0,checkpoint=150,levelCoins=0;
+const stageNames=['Shadow Forest','Frozen Ridge','Sunken Ruins','Crimson Pass','Moon Temple','Ashen Village','Storm Bridge','Forgotten Keep','Night Citadel','Lord Veyr'];
+function persist(){localStorage.setItem('shadow_ninja_legends_save',JSON.stringify({stage,coins:wallet,kills:totalKills}))}
+function initStage(){world=2600+stage*80;gate=world-170;checkpoint=150;player.x=100;player.y=0;player.vx=player.vy=0;player.health=100;player.inv=0;player.slash=0;foes=[];loot=[];let count=Math.min(3+Math.floor(stage/2),7);for(let i=0;i<count;i++){foes.push({x:500+i*(gate-650)/Math.max(1,count-1),home:500+i*(gate-650)/Math.max(1,count-1),y:0,face:-1,hp:stage>=10?5:2+Math.floor(stage/4),max:stage>=10?5:2+Math.floor(stage/4),speed:65+stage*5,alert:false,stun:0,boss:stage===10&&i===count-1})}for(let i=0;i<9;i++)loot.push({x:280+i*235,taken:false});$('chapter').textContent=stageNames[stage-1].toUpperCase();$('level').textContent=stage}
+function start(){active=true;overlay.style.display='none';hud.style.display='flex';controls.style.display='flex';tip.style.display='block';initStage();last=0;requestAnimationFrame(loop)}
+$('play').onclick=start;$('reset').onclick=()=>{stage=1;wallet=0;totalKills=0;persist();$('desc').textContent='Save reset. Ready to begin your ninja journey.'};
+document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();touch[k]=true;b.setPointerCapture?.(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>touch[k]=false))});
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if([' ','arrowleft','arrowright','arrowup'].includes(e.key.toLowerCase()))e.preventDefault()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const down=k=>!!(keys[k]||touch[k]);
+function ninja(x,y,face,coat,playerFlag=false){ctx.save();ctx.translate(x,y);ctx.scale(face,1);ctx.fillStyle=coat;ctx.shadowColor=playerFlag?'#70cfff':'#ff486a';ctx.shadowBlur=playerFlag?8:4;
+ // legs and body with simple limb motion
+ ctx.fillRect(-12,34,10,22);ctx.fillRect(3,34,10,22);ctx.fillRect(-15,54,15,5);ctx.fillRect(2,54,15,5);
+ ctx.fillRect(-14,12,28,27);ctx.beginPath();ctx.arc(0,8,15,0,Math.PI*2);ctx.fill();
+ ctx.shadowBlur=0;ctx.fillStyle=playerFlag?'#c8f2ff':'#ffb0c1';ctx.fillRect(3,5,11,3);ctx.fillStyle=coat;ctx.beginPath();ctx.moveTo(-10,3);ctx.lineTo(-35,-3);ctx.lineTo(-24,9);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#b7cde9';ctx.fillRect(9,25,18,3);ctx.fillRect(25,22,3,9);ctx.restore()}
+function draw(){let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,['#060d20','#10162a','#160f22'][stage%3]);sky.addColorStop(1,'#101b2a');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ctx.globalAlpha=.6;ctx.fillStyle='#d8e6ff';ctx.beginPath();ctx.arc(W*.78,H*.18,Math.min(W,H)*.055,0,7);ctx.fill();ctx.globalAlpha=1;
+for(let l=0;l<3;l++){ctx.fillStyle=['#17243a','#101b2e','#0b1423'][l];ctx.beginPath();ctx.moveTo(0,H*.56+l*27);for(let x=0;x<=W+30;x+=30)ctx.lineTo(x,H*.56+l*27-Math.sin((x+camera*(.12+l*.13))*.008+l)*42-Math.cos(x*.016)*23);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill()}
+floorY=H*.78;ctx.fillStyle='#121b2b';ctx.fillRect(0,floorY,W,H-floorY);ctx.fillStyle='#718eae';ctx.fillRect(0,floorY,W,3);
+ctx.save();ctx.translate(-camera,0);
+for(let x=0;x<world;x+=180){ctx.fillStyle='#1b2b40';ctx.fillRect(x,floorY-15,176,15);ctx.fillStyle='#435d7c';ctx.fillRect(x,floorY-17,176,3);if(x%360===0){ctx.fillStyle='#253b55';ctx.fillRect(x+20,floorY-85,12,70);ctx.fillRect(x+7,floorY-88,38,7)}}
+loot.forEach(o=>{if(!o.taken){ctx.shadowColor='#63e5ff';ctx.shadowBlur=16;ctx.fillStyle='#6feaff';ctx.beginPath();ctx.moveTo(o.x,floorY-50);ctx.lineTo(o.x+12,floorY-38);ctx.lineTo(o.x,floorY-26);ctx.lineTo(o.x-12,floorY-38);ctx.fill();ctx.shadowBlur=0}});
+foes.forEach(e=>{if(e.hp>0){ninja(e.x,floorY-58,e.face,e.boss?'#581e3d':'#48213a');ctx.fillStyle='#371323';ctx.fillRect(e.x-22,floorY-76,44,5);ctx.fillStyle=e.boss?'#ffb34b':'#f45c83';ctx.fillRect(e.x-22,floorY-76,44*e.hp/e.max,5);if(e.boss){ctx.fillStyle='#ffbf72';ctx.fillText('VEYR',e.x-15,floorY-90)}}});
+ninja(player.x,floorY-player.h,player.face,'#14263b',true);if(player.slash>0){ctx.strokeStyle='#9deeff';ctx.lineWidth=5;ctx.shadowColor='#62dfff';ctx.shadowBlur=18;ctx.beginPath();ctx.arc(player.x+player.face*24,floorY-34,43,-1.1*player.face,1.1*player.face);ctx.stroke();ctx.shadowBlur=0}
+ctx.fillStyle='#526b8b';ctx.fillRect(gate,floorY-120,12,120);ctx.fillRect(gate+100,floorY-120,12,120);ctx.fillRect(gate-5,floorY-125,122,8);ctx.fillStyle='#d9ecff';ctx.fillText('SEAL GATE',gate+15,floorY-140);
+ctx.restore();for(let i=0;i<25;i++){ctx.globalAlpha=.12;ctx.fillStyle='#b5d3ff';ctx.fillRect((i*131+performance.now()*.01)%W,(i*67+performance.now()*.02)%H,2,2)}ctx.globalAlpha=1}
+function update(dt){let l=down('left')||down('a')||down('arrowleft'),r=down('right')||down('d')||down('arrowright');player.vx=(r-l)*270;player.x=Math.max(20,Math.min(world-30,player.x+player.vx*dt));if(player.vx)player.face=Math.sign(player.vx);
+if((down('jump')||down(' ')||down('w')||down('arrowup'))&&player.ground){player.vy=-590;player.ground=false;touch.jump=false;keys[' ']=false;keys.w=false}
+if((down('dash')||down('shift'))&&player.dash<=0){player.x=Math.max(0,player.x+player.face*145);player.dash=.65;player.inv=.28;touch.dash=false;keys.shift=false}
+player.dash=Math.max(0,player.dash-dt);player.vy+=1500*dt;player.y+=player.vy*dt;if(player.y+player.h>=floorY){player.y=floorY-player.h;player.vy=0;player.ground=true}else player.ground=false;
+if((down('attack')||down('j'))&&player.slash<=0){player.slash=.28;touch.attack=false;keys.j=false;foes.forEach(e=>{if(e.hp>0&&Math.abs(e.x-player.x)<100&&Math.abs(e.x-player.x)<Math.abs(e.x-player.x+player.face*70)){e.hp--;e.stun=.25;if(e.hp<=0){totalKills++;wallet+=3}}})}
+player.slash=Math.max(0,player.slash-dt);player.inv=Math.max(0,player.inv-dt);
+foes.forEach(e=>{if(e.hp<=0)return;let dist=player.x-e.x;if(Math.abs(dist)<260)e.alert=true;let target=e.alert?player.x:e.home+Math.sin(performance.now()*.0007+e.home)*85;if(e.stun>0)e.stun-=dt;else{e.x+=Math.sign(target-e.x)*e.speed*dt;e.face=dist<0?-1:1}if(Math.abs(dist)<38&&player.inv<=0){player.health=Math.max(0,player.health-9);player.inv=.65}});
+loot.forEach(o=>{if(!o.taken&&Math.abs(o.x-player.x)<35){o.taken=true;wallet++;levelCoins++}});
+camera=Math.max(0,Math.min(world-W,player.x-W*.36));$('hp').style.width=player.health+'%';$('health').textContent=Math.ceil(player.health)+' HP';$('coins').textContent=wallet;$('kills').textContent=totalKills;
+if(player.health<=0){finish(false);return}if(player.x>gate&&foes.every(e=>e.hp<=0)){stage=stage>=10?1:stage+1;persist();finish(true)}}
+function finish(win){active=false;hud.style.display='none';controls.style.display='none';tip.style.display='none';overlay.style.display='flex';$('desc').textContent=win?'Stage cleared! Progress saved. Next chapter unlocked.':'You were defeated. Try again and use dash to avoid enemy strikes.';$('play').textContent=win?'▶ NEXT CHAPTER':'↻ RETRY';$('chapter');$('play').onclick=()=>{overlay.style.display='none';hud.style.display='flex';controls.style.display='flex';tip.style.display='block';active=true;initStage();last=0;requestAnimationFrame(loop)};persist()}
+function loop(t){if(!active)return;let dt=Math.min(.032,(t-last)/1000||.016);last=t;update(dt);draw();if(active)requestAnimationFrame(loop)}
+draw();
+})();
+</script></body></html>
